@@ -182,6 +182,7 @@ test('onFailure: a download error meaning WhatsApp is unreachable pauses', () =>
   assert.equal(onFailure('download', 'no WhatsApp Web tab open'), 'pause');
   assert.equal(onFailure('download', 'WhatsApp tab not answering - refresh it'), 'pause');
   assert.equal(onFailure('download', 'page timeout: downloadImage'), 'pause');
+  assert.equal(onFailure('download', 'WhatsApp tab not answering - not ready after 90s, refresh it (wa-js 4.8.6)'), 'pause');
 });
 
 test('onFailure: engine errors pause, except an image the engine cannot decode', () => {

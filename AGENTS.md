@@ -155,6 +155,12 @@ Each of these cost a debugging session. Do not "simplify" them away.
 - **`WPP.webpack` does not exist** in wa-js 4.x. Readiness is `WPP.isFullReady`
   plus the `conn.main_ready` event. `page.js` waits on both, and polls, because
   the event may already have fired.
+- **Keep wa-js at 4.6.1 or later.** 4.6.0 registers its `Stream` listener once,
+  at injection. If WhatsApp's `Stream` module arrives later than that (slow
+  machine or first load), `main_ready` never fires, `isFullReady` stays false
+  and every page call times out although WhatsApp itself looks fine. 4.6.1
+  retries. `whenReady` in `page.js` gives up after 90s and logs how far wa-js
+  got; that message must keep matching `UNREACHABLE` in `lib/auto-state.js`.
 - **Album children are separate messages** sharing an id suffix after the
   underscore. `WPP.chat.getMessages(chatId, { count: -1, media: 'image' })`
   returns them all. Do not go back to scraping the DOM — the media viewer is
@@ -174,6 +180,13 @@ Each of these cost a debugging session. Do not "simplify" them away.
   messages (`ChatStore.get(chatId).msgs`, what the labels read) through
   `chatImages` in `lib/album-label.js`. Keep both sources: the media query
   reaches older photos the chat hasn't loaded.
+- **The media query can throw.** Seen on one computer: `First argument to
+  inAnyRange() must be an Array of two-value Arrays…`, an IndexedDB range
+  error from inside WhatsApp (we pass no range); it stopped every catch-up.
+  `listNewImages` then reads the plain chat history back to `since`
+  (`historySince` in `lib/album-label.js`) and says so in the log. If that
+  fails too the listing must fail: scanning only the loaded messages could
+  move the cursor past photos that were never checked.
 - **Older media links expire.** WhatsApp's CDN URLs carry an expiry (`oe=`, hex
   unix time); past it the fetch is a 403 and `downloadMedia` throws
   `Media not found`. The app recovers by asking the sender's phone to re-upload —
@@ -272,7 +285,7 @@ UI text.
 
 ## Verifying a change
 
-`npm test` runs the unit tests for `lib/auto-state.js`, `lib/album-label.js` and `lib/i18n.js` (Node's built-in
+`npm test` runs the unit tests for `lib/auto-state.js`, `lib/album-label.js`, `lib/i18n.js` and `listNewImages` in `page.js` (Node's built-in
 runner, no dependencies). Everything that touches Chrome or WhatsApp is
 checked by hand. Before claiming something works:
 

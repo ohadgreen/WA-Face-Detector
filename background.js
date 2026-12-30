@@ -206,7 +206,8 @@ async function catchUp(reason) {
     for (const src of new Set(autos.map((w) => w.src))) {
       const since = catchUpSince(autos, autoState, src);
       if (since === null) continue;
-      const { fresh } = await callPage('listNewImages', { chatId: src, since });
+      const { fresh, note } = await callPage('listNewImages', { chatId: src, since });
+      if (note) alog(note);
       added += queue.add(fresh.map((m) => ({ id: m.id, chatId: src, t: m.t })));
     }
     alog(`catch-up (${reason}): ${added} photo(s) to check`);
