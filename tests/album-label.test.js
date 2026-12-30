@@ -174,3 +174,27 @@ test('chatImages: oldest first, each photo once', () => {
   const out = chatImages('g1@g.us', [img('b', 20), img('a', 10)], [img('c', 15), img('b', 20)]);
   assert.deepEqual(plain(out.map((m) => m.id)), ['a', 'c', 'b']);
 });
+
+/* ---------- historySince: what is read when the media query fails ---------- */
+
+const { historySince } = ctx.CpfAlbumLabel;
+// A chat of n messages at t = 1..n; read(count) gives the newest `count`.
+const history = (n) => {
+  const asked = [];
+  const all = Array.from({ length: n }, (_, i) => ({ t: i + 1 }));
+  return { asked, read: async (count) => { asked.push(count); return all.slice(-count); } };
+};
+
+test('historySince: asks for more until it reaches back to since', async () => {
+  const h = history(5000);
+  const out = await historySince(h.read, 4500);
+  assert.deepEqual(h.asked, [200, 800]);
+  assert.ok(out.some((m) => m.t === 4501) && out.some((m) => m.t <= 4500));
+});
+
+test('historySince: stops at the start of a chat that is shorter than the window', async () => {
+  const h = history(300);
+  assert.equal((await historySince(h.read, 0)).length, 300);
+  assert.deepEqual(h.asked, [200, 800, 3200]);
+  assert.equal((await historySince(history(0).read, 0)).length, 0);
+});

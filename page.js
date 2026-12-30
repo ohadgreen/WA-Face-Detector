@@ -79,7 +79,24 @@
     /** Image messages newer than `since` (unix seconds). No sender filtering. */
     async listNewImages({ chatId, since }) {
       await whenReady();
-      const found = await WPP.chat.getMessages(chatId, { count: -1, media: 'image' });
+      let found, note = null;
+      try {
+        found = await WPP.chat.getMessages(chatId, { count: -1, media: 'image' });
+      } catch (e) {
+        // Seen: WhatsApp's media query throwing its own IndexedDB range error
+        // (inAnyRange). Read the plain history instead. If that fails too,
+        // fail the listing: the loaded messages alone may have a gap, and the
+        // watch's cursor would move past the photos in it for good.
+        const mediaError = e?.message || String(e);
+        try {
+          const history = await CpfAlbumLabel.historySince(
+            (count) => WPP.chat.getMessages(chatId, { count }), since || 0);
+          found = history.filter((m) => m.type === 'image');
+          note = `WhatsApp's photo search failed (${mediaError}) - read ${history.length} message(s) of chat history instead`;
+        } catch (e2) {
+          throw new Error(`${mediaError}; reading chat history failed too: ${e2?.message || String(e2)}`);
+        }
+      }
       // On current builds getMessages goes through WhatsApp's media query and
       // only filters by type, so images from other chats can come back.
       // chatImages keeps this chat's own (`newest` must not be advanced by
@@ -96,7 +113,7 @@
         .filter((m) => m.t > (since || 0))
         .map(({ id, t, album, w, h }) => ({ id, t, album, w, h }));
       return {
-        total: msgs.length, fresh,
+        total: msgs.length, fresh, note,
         otherChats: found.filter((m) => m.id?.remote?.toString() !== chatId).length,
         newest: msgs.reduce((a, m) => Math.max(a, m.t), 0),
       };

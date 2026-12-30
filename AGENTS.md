@@ -180,6 +180,13 @@ Each of these cost a debugging session. Do not "simplify" them away.
   messages (`ChatStore.get(chatId).msgs`, what the labels read) through
   `chatImages` in `lib/album-label.js`. Keep both sources: the media query
   reaches older photos the chat hasn't loaded.
+- **The media query can throw.** Seen on one computer: `First argument to
+  inAnyRange() must be an Array of two-value Arrays…`, an IndexedDB range
+  error from inside WhatsApp (we pass no range); it stopped every catch-up.
+  `listNewImages` then reads the plain chat history back to `since`
+  (`historySince` in `lib/album-label.js`) and says so in the log. If that
+  fails too the listing must fail: scanning only the loaded messages could
+  move the cursor past photos that were never checked.
 - **Older media links expire.** WhatsApp's CDN URLs carry an expiry (`oe=`, hex
   unix time); past it the fetch is a 403 and `downloadMedia` throws
   `Media not found`. The app recovers by asking the sender's phone to re-upload —
@@ -278,7 +285,7 @@ UI text.
 
 ## Verifying a change
 
-`npm test` runs the unit tests for `lib/auto-state.js`, `lib/album-label.js` and `lib/i18n.js` (Node's built-in
+`npm test` runs the unit tests for `lib/auto-state.js`, `lib/album-label.js`, `lib/i18n.js` and `listNewImages` in `page.js` (Node's built-in
 runner, no dependencies). Everything that touches Chrome or WhatsApp is
 checked by hand. Before claiming something works:
 

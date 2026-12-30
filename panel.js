@@ -392,12 +392,13 @@ $('stopBtn').addEventListener('click', () => {
 
 async function scan(w) {
   if (!(await ensureModels())) { log(NO_MODELS); return; }
-  const { fresh, newest, otherChats } = await callPage('listNewImages', { chatId: w.src, since: sinceOf(w) });
+  const { fresh, newest, otherChats, note } = await callPage('listNewImages', { chatId: w.src, since: sinceOf(w) });
   // Newest first: recent photos are the ones wanted, and the ones whose
   // media links are still valid. A stopped scan has covered the latest.
   fresh.sort((a, b) => b.t - a.t);
   log(`\n${w.name}: ${fresh.length} new photos` +
       (w.lastSeen ? '' : ` (first check: last ${FIRST_SCAN_DAYS} days)`));
+  if (note) log('  ' + note);
   if (otherChats) log(`  ignored ${otherChats} image(s) WhatsApp returned from other chats`);
   const rows = [];
   const t0 = performance.now();
