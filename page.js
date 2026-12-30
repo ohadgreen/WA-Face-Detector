@@ -12,6 +12,27 @@
     }, 500);
   });
 
+  // `ready` alone can wait forever, and the panel would only see relay.js's
+  // bare "page timeout". Give up first and say how far wa-js got. Starts with
+  // "WhatsApp tab not answering" so auto-watch pauses instead of skipping
+  // photos (UNREACHABLE in lib/auto-state.js). Keep below relay.js's 120s.
+  const READY_WAIT_S = 90;
+  function wppState() {
+    if (typeof WPP === 'undefined') return 'wa-js did not load';
+    const get = (f) => { try { return String(f()); } catch (e) { return 'error: ' + e.message; } };
+    return `wa-js ${WPP.version}, WhatsApp ${get(() => window.Debug?.VERSION)}, `
+         + `injected ${get(() => WPP.loader.isInjected)}, loaded ${get(() => WPP.loader.isReady)}, `
+         + `stream ${get(() => WPP.whatsapp.Stream?.mode)}, ${navigator.userAgent.match(/Chrome\/\d+/)?.[0] || 'Chrome ?'}`;
+  }
+  async function whenReady() {
+    let timer;
+    const late = new Promise((_, rej) => {
+      timer = setTimeout(() => rej(new Error(
+        `WhatsApp tab not answering - not ready after ${READY_WAIT_S}s, refresh it (${wppState()})`)), READY_WAIT_S * 1000);
+    });
+    try { await Promise.race([ready, late]); } finally { clearTimeout(timer); }
+  }
+
   const albumOf = (m) => {
     const id = m.id.toString();
     const tail = id.split('_').pop();
@@ -27,13 +48,13 @@
 
   const actions = {
     async ping() {
-      await ready;
+      await whenReady();
       return { version: WPP.version, ready: WPP.isFullReady };
     },
 
     /** Groups for sources; groups + your own chats for destinations. */
     async listGroups() {
-      await ready;
+      await whenReady();
       const nameOf = (c) => c.name || c.formattedTitle || c.contact?.name
                          || c.contact?.pushname || c.id.user || '(unnamed)';
       const groups = (await WPP.chat.list({ onlyGroups: true }))
@@ -57,7 +78,7 @@
 
     /** Image messages newer than `since` (unix seconds). No sender filtering. */
     async listNewImages({ chatId, since }) {
-      await ready;
+      await whenReady();
       const found = await WPP.chat.getMessages(chatId, { count: -1, media: 'image' });
       // On current builds getMessages goes through WhatsApp's media query and
       // only filters by type, so images from other chats can come back.
@@ -83,14 +104,14 @@
 
     /** One image, as a data URL so it survives extension messaging. */
     async downloadImage({ id }) {
-      await ready;
+      await whenReady();
       const blob = await WPP.chat.downloadMedia(id);
       return { dataUrl: await blobToDataUrl(blob), type: blob.type, size: blob.size };
     },
 
     /** Open the destination chat and drop the chosen images into its composer. */
     async pasteToChat({ chatId, ids }) {
-      await ready;
+      await whenReady();
       await WPP.chat.openChatBottom(chatId);
       await new Promise((r) => setTimeout(r, 900));
 
